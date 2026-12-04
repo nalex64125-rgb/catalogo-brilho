@@ -535,64 +535,108 @@ window.applyFilters = function() {
     renderProducts(filtered);
 }
 
+// ✅ RENDIMIENTO: montado por lotes — con miles de productos, las tarjetas se insertan
+// en grupos de 48 cuando el usuario se acerca al final de la lista (IntersectionObserver).
+const PRODUCT_BATCH_SIZE = 48;
+let _batchQueue = [];
+let _gridObserver = null;
+
+function startBatchRender() {
+    const grid = els.productGrid;
+    const sentinel = document.createElement('div');
+    sentinel.style.gridColumn = '1/-1';
+    grid.appendChild(sentinel);
+
+    const appendNext = () => {
+        if (_batchQueue.length === 0) {
+            sentinel.remove();
+            if (_gridObserver) { _gridObserver.disconnect(); _gridObserver = null; }
+            return;
+        }
+        sentinel.insertAdjacentHTML('beforebegin', _batchQueue.shift());
+    };
+
+    appendNext();
+    if (_batchQueue.length === 0) return;
+
+    if ('IntersectionObserver' in window) {
+        _gridObserver = new IntersectionObserver((entries) => {
+            if (entries.some(en => en.isIntersecting)) appendNext();
+        }, { rootMargin: '900px 0px' });
+        _gridObserver.observe(sentinel);
+    } else {
+        // Fallback: navegadores sin IntersectionObserver montan todo de una vez
+        while (_batchQueue.length > 0) appendNext();
+    }
+}
+
 function renderProducts(items) {
+    if (_gridObserver) { _gridObserver.disconnect(); _gridObserver = null; }
     if (!items || items.length === 0) {
         els.productGrid.innerHTML = '<div style="grid-column: 1/-1; text-align:center; padding: 4rem; color: var(--gray-400);">No se encontraron productos en esta categoría.</div>';
         return;
     }
-    
-    els.productGrid.innerHTML = items.map(p => {
-        // ✅ Badge de stock
-        const stock = parseInt(p.stock);
-        let stockBadge = '';
-        if (!isNaN(stock)) {
-            if (stock === 0) {
-                stockBadge = `<span style="position:absolute; top:8px; right:8px; background:#e53e3e; color:white; font-size:0.7rem; font-weight:700; padding:3px 8px; border-radius:20px;">Agotado</span>`;
-            } else if (stock <= 3) {
-                stockBadge = `<span style="position:absolute; top:8px; right:8px; background:#d97706; color:white; font-size:0.7rem; font-weight:700; padding:3px 8px; border-radius:20px;">Últimas ${stock}</span>`;
-            }
+
+    // Construir todas las tarjetas (strings, barato) y montarlas por lotes
+    _batchQueue = [];
+    for (let i = 0; i < items.length; i += PRODUCT_BATCH_SIZE) {
+        _batchQueue.push(items.slice(i, i + PRODUCT_BATCH_SIZE).map(productCardHtml).join(''));
+    }
+    els.productGrid.innerHTML = '';
+    startBatchRender();
+}
+
+function productCardHtml(p) {
+    // ✅ Badge de stock
+    const stock = parseInt(p.stock);
+    let stockBadge = '';
+    if (!isNaN(stock)) {
+        if (stock === 0) {
+            stockBadge = `<span style="position:absolute; top:8px; right:8px; background:#e53e3e; color:white; font-size:0.7rem; font-weight:700; padding:3px 8px; border-radius:20px;">Agotado</span>`;
+        } else if (stock <= 3) {
+            stockBadge = `<span style="position:absolute; top:8px; right:8px; background:#d97706; color:white; font-size:0.7rem; font-weight:700; padding:3px 8px; border-radius:20px;">Últimas ${stock}</span>`;
         }
-        
-        // ✅ Badge Nueva Colección
-        const isNew = p.isNew === true || String(p.isNew).toLowerCase() === 'true' || p.isNew === 1 || p.isNew === '1';
-        const newBadge = isNew ? `<span class="badge-new">✨ Nueva Colección</span>` : '';
-        
-        const isOutOfStock = !isNaN(stock) && stock === 0;
-        // ✅ SEGURIDAD: escapado completo para contexto HTML y atributos
-        const escName = escapeHtml(p.name || '');
-        const escRef  = escapeHtml(p.ref || 'N/A');
-        const escTag  = escapeHtml(p.dept || 'Genérico');
-        const escCat  = p.cat ? ' | ' + escapeHtml(p.cat) : '';
-        const safeId  = jsAttr(p.id);
+    }
 
-        // Evita que comillas dentro del link de la imagen rompan el HTML
-        let rawImg = p.img || 'assets/logo_empresa.png';
-        const safeImg = escapeHtml(String(rawImg).trim());
+    // ✅ Badge Nueva Colección
+    const isNew = p.isNew === true || String(p.isNew).toLowerCase() === 'true' || p.isNew === 1 || p.isNew === '1';
+    const newBadge = isNew ? `<span class="badge-new">✨ Nueva Colección</span>` : '';
 
-        // Estilos del botón según disponibilidad
-        const btnStyle = isOutOfStock
-            ? 'padding: 0.5rem 1rem; opacity:0.4; cursor:not-allowed;'
-            : 'padding: 0.5rem 1rem;';
+    const isOutOfStock = !isNaN(stock) && stock === 0;
+    // ✅ SEGURIDAD: escapado completo para contexto HTML y atributos
+    const escName = escapeHtml(p.name || '');
+    const escRef  = escapeHtml(p.ref || 'N/A');
+    const escTag  = escapeHtml(p.dept || 'Genérico');
+    const escCat  = p.cat ? ' | ' + escapeHtml(p.cat) : '';
+    const safeId  = jsAttr(p.id);
 
-        return `
-        <div class="product-card${isNew ? ' is-new' : ''}" style="position:relative;">
-            ${newBadge}
-            ${stockBadge}
-            <img src="${safeImg}" alt="${escName}" class="product-img" loading="lazy" style="cursor: zoom-in; ${isOutOfStock ? 'opacity:0.5;' : ''}" onclick="openImageZoomById('${safeId}')" onerror="this.src='assets/logo_empresa.png'">
-            <div class="product-info">
-                <span class="product-tag">${escTag}${escCat}</span>
-                <h3 class="product-title">${escName}</h3>
-                <p class="product-desc">Ref: ${escRef}</p>
-                <div class="product-footer">
-                    <span class="product-price">$${formatPrice(p.price)}</span>
-                    <div style="display:flex; gap:6px; align-items:center;">
-                        <button onclick="shareProductById('${safeId}')" class="btn-share" title="Compartir por WhatsApp">&#x1F4E4;</button>
-                        <button onclick="addToCart('${safeId}')" class="btn btn-primary" style="${btnStyle}" ${isOutOfStock ? 'disabled' : ''}>Añadir</button>
-                    </div>
+    // Evita que comillas dentro del link de la imagen rompan el HTML
+    let rawImg = p.img || 'assets/logo_empresa.png';
+    const safeImg = escapeHtml(String(rawImg).trim());
+
+    // Estilos del botón según disponibilidad
+    const btnStyle = isOutOfStock
+        ? 'padding: 0.5rem 1rem; opacity:0.4; cursor:not-allowed;'
+        : 'padding: 0.5rem 1rem;';
+
+    return `
+    <div class="product-card${isNew ? ' is-new' : ''}" style="position:relative;">
+        ${newBadge}
+        ${stockBadge}
+        <img src="${safeImg}" alt="${escName}" class="product-img" loading="lazy" style="cursor: zoom-in; ${isOutOfStock ? 'opacity:0.5;' : ''}" onclick="openImageZoomById('${safeId}')" onerror="this.src='assets/logo_empresa.png'">
+        <div class="product-info">
+            <span class="product-tag">${escTag}${escCat}</span>
+            <h3 class="product-title">${escName}</h3>
+            <p class="product-desc">Ref: ${escRef}</p>
+            <div class="product-footer">
+                <span class="product-price">$${formatPrice(p.price)}</span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button onclick="shareProductById('${safeId}')" class="btn-share" title="Compartir por WhatsApp">&#x1F4E4;</button>
+                    <button onclick="addToCart('${safeId}')" class="btn btn-primary" style="${btnStyle}" ${isOutOfStock ? 'disabled' : ''}>Añadir</button>
                 </div>
             </div>
-        </div>`;
-    }).join('');
+        </div>
+    </div>`;
 }
 
 // -------- COMPARTIR PRODUCTO POR WHATSAPP --------
