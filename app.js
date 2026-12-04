@@ -289,12 +289,12 @@ function initEvents() {
         }
     });
 
-    // Admin Search
+    // ✅ RENDIMIENTO: con miles de productos, montar la lista completa en cada tecla
+    // (cada ítem lleva su foto en base64) congela el navegador y el buscador parece "no buscar".
+    // Se monta por lotes y la búsqueda responde con un pequeño retardo (debounce).
     const adminSearchInput = document.getElementById('adminSearchInput');
     if (adminSearchInput) {
-        adminSearchInput.addEventListener('input', () => {
-            renderAdminList();
-        });
+        adminSearchInput.addEventListener('input', debounce(() => renderAdminList(), 250));
     }
 
     // Variant Modal Events
@@ -655,23 +655,60 @@ window.shareProductById = function(pid) {
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 };
 
-function renderAdminList() {
-    let list = products;
-    const adminSearchInput = document.getElementById('adminSearchInput');
-    if (adminSearchInput && adminSearchInput.value.trim() !== '') {
-        const term = adminSearchInput.value.trim().toLowerCase();
-        list = list.filter(p => 
-            (p.name && String(p.name).toLowerCase().includes(term)) || 
-            (p.ref && String(p.ref).toLowerCase().includes(term))
-        );
-    }
+// ✅ RENDIMIENTO: la lista del admin se monta por lotes (mismo patrón que el catálogo público).
+// Cada ítem incluye la foto en base64 (~30 KB); con 2.948 productos son ~93 MB en un solo
+// innerHTML y el navegador se congela — por eso el buscador "no encontraba" nada.
+const ADMIN_BATCH_SIZE = 100;
+let _adminBatchQueue = [];
+let _adminGridObserver = null;
+let _adminScrollListener = null;
 
-    if (list.length === 0) {
-        els.adminProductGrid.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--gray-400);">No se encontraron productos.</div>';
+function startAdminBatchRender() {
+    const grid = els.adminProductGrid;
+    const sentinel = document.createElement('div');
+    grid.appendChild(sentinel);
+
+    const appendNext = () => {
+        if (_adminBatchQueue.length === 0) {
+            sentinel.remove();
+            if (_adminGridObserver) { _adminGridObserver.disconnect(); _adminGridObserver = null; }
+            if (_adminScrollListener) { document.removeEventListener('scroll', _adminScrollListener, true); _adminScrollListener = null; }
+            return;
+        }
+        sentinel.insertAdjacentHTML('beforebegin', _adminBatchQueue.shift());
+    };
+
+    appendNext();
+
+    // Si el contenedor no está visible (panel cerrado), montar todo como antes
+    if (_adminBatchQueue.length === 0 || grid.offsetParent === null || !('IntersectionObserver' in window)) {
+        while (_adminBatchQueue.length > 0) appendNext();
         return;
     }
 
-    els.adminProductGrid.innerHTML = list.map(p => `
+    _adminGridObserver = new IntersectionObserver((entries) => {
+        if (entries.some(en => en.isIntersecting)) appendNext();
+    }, { rootMargin: '1200px 0px' });
+    _adminGridObserver.observe(sentinel);
+
+    // ✅ Respaldo: la lista del admin scrollea dentro de un contenedor interno (`.admin-grid`)
+    // y en algunos casos el IntersectionObserver no reacciona a ese scroll interno.
+    // Los eventos de scroll de contenedores no burbujean, pero escuchándolos en fase
+    // de captura sobre `document` sí se detectan: si el centinela queda cerca del
+    // área visible, se monta el siguiente lote.
+    _adminScrollListener = () => {
+        if (_adminBatchQueue.length === 0) {
+            if (_adminScrollListener) { document.removeEventListener('scroll', _adminScrollListener, true); _adminScrollListener = null; }
+            return;
+        }
+        const r = sentinel.getBoundingClientRect();
+        if (r.top < window.innerHeight + 1200 && r.bottom > -1200) appendNext();
+    };
+    document.addEventListener('scroll', _adminScrollListener, true);
+}
+
+function adminItemHtml(p) {
+    return `
         <div class="admin-prod-item">
             <div style="flex-grow:1; display:flex; align-items:center; gap:10px;">
                 <img src="${escapeHtml(p.img)}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; background:#000;">
@@ -682,7 +719,42 @@ function renderAdminList() {
             </div>
             <button onclick="deleteProduct('${jsAttr(p.id)}')" class="icon-btn" style="color:var(--danger); padding:8px;" title="Eliminar">✕</button>
         </div>
-    `).join('');
+    `;
+}
+
+function renderAdminList() {
+    if (_adminGridObserver) { _adminGridObserver.disconnect(); _adminGridObserver = null; }
+    if (_adminScrollListener) { document.removeEventListener('scroll', _adminScrollListener, true); _adminScrollListener = null; }
+    let list = products;
+    const adminSearchInput = document.getElementById('adminSearchInput');
+    if (adminSearchInput && adminSearchInput.value.trim() !== '') {
+        const term = adminSearchInput.value.trim().toLowerCase();
+        list = list.filter(p =>
+            (p.name && String(p.name).toLowerCase().includes(term)) ||
+            (p.ref && String(p.ref).toLowerCase().includes(term))
+        );
+    }
+
+    if (list.length === 0) {
+        els.adminProductGrid.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--gray-400);">No se encontraron productos.</div>';
+        return;
+    }
+
+    _adminBatchQueue = [];
+    for (let i = 0; i < list.length; i += ADMIN_BATCH_SIZE) {
+        _adminBatchQueue.push(list.slice(i, i + ADMIN_BATCH_SIZE).map(adminItemHtml).join(''));
+    }
+    els.adminProductGrid.innerHTML = '';
+    startAdminBatchRender();
+}
+
+// ✅ UTILIDAD: evita disparar una re-renderización completa por cada tecla
+function debounce(fn, wait) {
+    let t = null;
+    return function(...args) {
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), wait);
+    };
 }
 
 // -------- VARIANT SELECTION MODAL --------
@@ -1186,18 +1258,20 @@ function handleLogin() {
         localStorage.setItem('brilho_admin_pass', ADMIN_PASS);
         toggleModal(els.loginModal, els.modalOverlayLogin, false);
         els.adminPassInput.value = '';
+        // ✅ Abrir el panel ANTES de renderizar la lista (el render por lotes necesita el contenedor visible)
+        toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
         renderAdminList();
         if (typeof populateBulkDeleteOptions === 'function') populateBulkDeleteOptions();
-        toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
         return;
     }
 
     if (pass === ADMIN_PASS) {
         toggleModal(els.loginModal, els.modalOverlayLogin, false);
         els.adminPassInput.value = '';
+        // ✅ Abrir el panel ANTES de renderizar la lista (el render por lotes necesita el contenedor visible)
+        toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
         renderAdminList();
         if (typeof populateBulkDeleteOptions === 'function') populateBulkDeleteOptions();
-        toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
     } else {
         alert("Contraseña incorrecta");
         els.adminPassInput.value = '';
