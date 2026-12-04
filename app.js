@@ -814,7 +814,8 @@ function handleOrderSubmit(e) {
 
     // 3️⃣ ✅ CORREO AUTOMÁTICO "EN SILENCIO" AL CLIENTE
     if (email) {
-        if (typeof html2pdf !== 'undefined') {
+        {
+            // La librería de PDF se carga bajo demanda dentro de generateTicketPDF (ensureHtml2Pdf)
             const clientData = { name, idNum, phone, transport, addr, seller };
             
             // Armar el cuerpo del correo ANTES de que el carrito se vacíe
@@ -1404,6 +1405,8 @@ function generateTicketPDF(client = {}, action = 'download', emailAddress = '') 
     </div>`;
 
     if (action === 'get_base64') {
+        // ✅ OPTIMIZACIÓN: html2pdf (~1.3 MB) se descarga solo cuando se genera una factura por correo
+        return window.ensureHtml2Pdf().then(() => {
         const container = document.createElement('div');
         container.style.position = 'absolute'; // Usamos absolute para que NO se corte con la altura de la pantalla (el viewport)
         container.style.top = '0';
@@ -1427,6 +1430,7 @@ function generateTicketPDF(client = {}, action = 'download', emailAddress = '') 
         }).from(element).outputPdf('datauristring').then(base64 => {
             document.body.removeChild(container);
             return base64;
+        });
         });
     }
 

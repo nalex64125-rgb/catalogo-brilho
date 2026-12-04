@@ -5,12 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Catálogo Premium</title>
     <meta name="description" content="Colección exclusiva. Diseño y calidad superior.">
-    
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="icon" type="image/png" href="assets/favicon.png">
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@500;700&display=swap" rel="stylesheet">
-    
+
+    <!-- Precarga de la imagen principal en WebP (el PNG original queda como fallback) -->
+    <link rel="preload" as="image" type="image/webp" href="assets/hero_bg.webp" fetchpriority="high">
+
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -60,7 +65,12 @@
 
     <!-- Hero -->
     <section id="inicio" class="hero">
-        <img src="assets/hero_bg.png" alt="Brilho Joyas" class="hero-image">
+        <!-- Hero: WebP optimizado con fallback al PNG original (navegadores muy antiguos) -->
+    <picture>
+        <source type="image/webp" media="(max-width: 1024px)" srcset="assets/hero_bg_mobile.webp">
+        <source type="image/webp" srcset="assets/hero_bg.webp">
+        <img src="assets/hero_bg.png" alt="Brilho Joyas" class="hero-image" fetchpriority="high">
+    </picture>
         
         <div class="hero-content">
             <h1>Colección Exclusiva</h1>
@@ -402,7 +412,7 @@
     </div>
     <div id="overlayImageZoom" class="overlay-modal" onclick="toggleImageZoom(false)" style="background: rgba(0,0,0,0.9); backdrop-filter: blur(10px);"></div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- html2pdf (~1.3 MB) ya no se carga aquí: app.js lo descarga solo cuando se genera la factura por correo -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script type="text/javascript">
         (function() {
@@ -410,10 +420,19 @@
         })();
     </script>
     <script>
-        // Cache buster: always forces the browser to load the latest app.js
-        const script = document.createElement('script');
-        script.src = 'app.js?v=' + Date.now();
-        document.body.appendChild(script);
+        // Carga diferida del generador de PDF (solo si el cliente pide factura por correo)
+        window.ensureHtml2Pdf = function() {
+            if (window.html2pdf) return Promise.resolve();
+            return new Promise(function(resolve, reject) {
+                var s = document.createElement('script');
+                s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+                s.onload = function() { resolve(); };
+                s.onerror = function() { reject(new Error('No se pudo cargar el generador de PDF')); };
+                document.head.appendChild(s);
+            });
+        };
     </script>
+    <!-- Versión fija: el navegador cachea app.js entre visitas. Subir ?v= (v=3, v=4...) al publicar cambios de app.js -->
+    <script src="app.js?v=2"></script>
 </body>
 </html>
