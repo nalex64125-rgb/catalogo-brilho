@@ -1289,7 +1289,8 @@ async function handleAddProduct(e) {
             cat: document.getElementById('pCategory').value.trim(),
             desc: document.getElementById('pDesc').value.trim(),
             isNew: document.getElementById('pIsNew') ? document.getElementById('pIsNew').checked : false,
-            img: compressedBase64
+            img: compressedBase64,
+            token: ADMIN_PASS // fase 4: el Apps Script validará este campo contra su secreto
         };
         
         els.adminStatus.innerText = "🚀 Enviando a Google Sheets...";
@@ -1325,7 +1326,7 @@ window.deleteProduct = async function(id) {
         await fetch(WEB_APP_URL, {
             method: 'POST',
             mode: 'no-cors',
-            body: JSON.stringify({ action: 'DELETE', id: id })
+            body: JSON.stringify({ action: 'DELETE', id: id, token: ADMIN_PASS })
         });
         // Optimistic delete — quitar el producto del array local sin recargar
         products = products.filter(p => String(p.id) !== String(id));
@@ -1413,7 +1414,7 @@ window.deleteBulk = async function() {
             await fetch(WEB_APP_URL, {
                 method: 'POST',
                 mode: 'no-cors',
-                body: JSON.stringify({ action: 'DELETE', id: p.id })
+                body: JSON.stringify({ action: 'DELETE', id: p.id, token: ADMIN_PASS })
             });
             successCount++;
             _productsSig = null; // fuerza re-sincronización completa en el próximo fetch
@@ -1608,7 +1609,8 @@ function saveSellers() {
         mode: 'no-cors',
         body: JSON.stringify({
             action: 'SAVE_SELLERS',
-            sellers: availableSellers
+            sellers: availableSellers,
+            token: ADMIN_PASS // fase 4: el Apps Script validará este campo contra su secreto
         })
     }).catch(err => console.warn('Error sincronizando vendedores:', err));
 }
