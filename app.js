@@ -84,13 +84,20 @@ const els = {
 };
 
 // -------- INITIALIZATION --------
+let _lastProductsFetchAt = 0;
+
 function initApp() {
     initEvents();
     initManagement();
     loadProducts();
     loadSellers();
-    // Auto-refresh products every 45s
-    setInterval(loadProducts, 45000);
+    // ✅ OPTIMIZACIÓN: antes el catálogo completo (~95 MB con fotos en base64) se re-descargaba cada 45 s.
+    // Ahora el refresco automático ocurre solo con la pestaña visible, cada 5 minutos,
+    // y además se sincroniza al volver a la pestaña si pasaron al menos 60 s.
+    setInterval(() => { if (!document.hidden) loadProducts(); }, 300000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Date.now() - _lastProductsFetchAt > 60000) loadProducts();
+    });
 }
 
 if (document.readyState === 'loading') {
@@ -320,16 +327,30 @@ function renderSkeleton(count = 8) {
 }
 
 // -------- DATA FETCHING --------
+// Firma liviana del catálogo: detecta altas, bajas y cambios de precio/stock/estado
+// sin serializar el JSON completo (las fotos en base64 lo hacen muy costoso).
+function buildProductsSignature(list) {
+    let sig = list.length + '|';
+    for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        sig += String(p.id) + ':' + String(p.price) + ':' + String(p.stock) + ':' + (p.isNew ? 1 : 0) + ':' + String(p.img || '').length + ';';
+    }
+    return sig;
+}
+
+let _productsSig = null;
+
 async function loadProducts() {
     if (isFirstLoad) renderSkeleton();
     try {
-        // Añadir timestamp para evitar el caché del navegador y forzar los datos más recientes
-        const cacheBuster = '?t=' + new Date().getTime();
-        const response = await fetch(WEB_APP_URL + cacheBuster, { cache: "no-store" });
+        const response = await fetch(WEB_APP_URL, { cache: "no-store" });
         const data = await response.json();
-        
-        // Deep compare to avoid unnecessary re-renders
-        if (JSON.stringify(products) !== JSON.stringify(data) || isFirstLoad) {
+        _lastProductsFetchAt = Date.now();
+
+        // Comparación barata para evitar re-render innecesarios
+        const sig = buildProductsSignature(data);
+        if (sig !== _productsSig || isFirstLoad) {
+            _productsSig = sig;
             products = data;
             isFirstLoad = false;
             renderCategories();
@@ -1207,6 +1228,7 @@ window.deleteProduct = async function(id) {
         });
         // Optimistic delete — quitar el producto del array local sin recargar
         products = products.filter(p => String(p.id) !== String(id));
+        _productsSig = null; // fuerza re-sincronización completa en el próximo fetch
         renderAdminList();
         renderCategories();
         // ✅ CORREGIDO: usar las variables correctas de estado
@@ -1293,7 +1315,7 @@ window.deleteBulk = async function() {
                 body: JSON.stringify({ action: 'DELETE', id: p.id })
             });
             successCount++;
-            
+            _productsSig = null; // fuerza re-sincronización completa en el próximo fetch
             // Borrado optimista local para que la UI se actualice rápido
             products = products.filter(prod => String(prod.id) !== String(p.id));
         }
