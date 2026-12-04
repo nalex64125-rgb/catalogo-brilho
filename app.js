@@ -1,8 +1,27 @@
 // -------- CONFIGURATION --------
 const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzEOc60qnM5ehbXsQb1UfCmQj_irzNiHF4I-gr7vDYwo5QwHpGQj7bHzNmk5o0mTJrW/exec";
-let ADMIN_PASS = localStorage.getItem('brilho_admin_pass') || "A94377155";
+let ADMIN_PASS = localStorage.getItem('brilho_admin_pass') || "";
+// ✅ SEGURIDAD: la contraseña ya NO está escrita en el código (antes quedaba pública en GitHub).
+// En el dispositivo del administrador, la clave se crea la primera vez que se abre el panel
+// y se guarda en localStorage. La protección REAL de las acciones de escritura debe añadirla
+// el Google Apps Script validando un token secreto (ver CAMBIOS.md, fase 4).
+
 const BUSINESS_PHONE = "584149262763"; // format without + or dashes for wa.me
 const ADMIN_WHATSAPP = "584149262763"; // Tu WhatsApp de administrador (sin + ni espacios)
+
+// -------- HELPERS DE SEGURIDAD (XSS) --------
+// Neutraliza < > & " ' para cualquier texto insertado en el HTML
+function escapeHtml(s) {
+    return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// Escapa un valor para usarlo dentro de onclick="fn('${...}')" (contexto atributo HTML + string JS)
+function jsAttr(s) {
+    return String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+        .replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 // -------- STATE --------
 let products = [];
@@ -302,7 +321,14 @@ function toggleModal(modalEl, overlayEl, show) {
     if (show) {
         modalEl.classList.add('open');
         overlayEl.classList.add('active');
-        if (modalEl === els.loginModal) els.adminPassInput.focus();
+        if (modalEl === els.loginModal) {
+            // ✅ SEGURIDAD: sin clave configurada, el modal crea la clave (primera vez en este dispositivo)
+            const recover = document.getElementById('recoverPassBtn');
+            if (recover) recover.style.display = ADMIN_PASS ? '' : 'none';
+            const sub = document.querySelector('#loginModal .modal-subtitle');
+            if (sub) sub.textContent = ADMIN_PASS ? 'Ingresa tu contraseña' : 'Primera vez en este dispositivo: crea tu contraseña de administrador';
+            els.adminPassInput.focus();
+        }
     } else {
         modalEl.classList.remove('open');
         overlayEl.classList.remove('active');
@@ -401,35 +427,35 @@ function renderCategories() {
             const dropdownId = 'dropdown-' + d.replace(/\s+/g, '-');
             ribbonHtml += `
             <div class="cat-dropdown" id="${dropdownId}">
-                <button class="cat-btn ${currentDept === d ? 'active' : ''}" onclick="toggleDropdown('${dropdownId}', event)">${d} ▾</button>
+                <button class="cat-btn ${currentDept === d ? 'active' : ''}" onclick="toggleDropdown('${dropdownId}', event)">${escapeHtml(d)} ▾</button>
                 <div class="dropdown-menu">
-                    <div class="dropdown-item ${currentCat === 'all' && currentDept === d ? 'active' : ''}" onclick="filterBy('${dEnc}', 'all')">Ver todo lo de ${d}</div>
+                    <div class="dropdown-item ${currentCat === 'all' && currentDept === d ? 'active' : ''}" onclick="filterBy('${dEnc}', 'all')">Ver todo lo de ${escapeHtml(d)}</div>
                     ${categories.map(c => {
                         const cEnc = encodeURIComponent(c).replace(/'/g, "%27");
-                        return `<div class="dropdown-item ${currentCat === c ? 'active' : ''}" onclick="filterBy('${dEnc}', '${cEnc}')">${c}</div>`;
+                        return `<div class="dropdown-item ${currentCat === c ? 'active' : ''}" onclick="filterBy('${dEnc}', '${cEnc}')">${escapeHtml(c)}</div>`;
                     }).join('')}
                 </div>
             </div>`;
-            
+
             mobileHtml += `
             <div class="mobile-cat-group">
                 <div class="mobile-cat-header ${currentDept === d ? 'text-primary' : ''}">
-                    <span onclick="filterBy('${dEnc}', 'all'); toggleMobileDrawer(false);" style="flex-grow:1; cursor:pointer;">${d}</span>
+                    <span onclick="filterBy('${dEnc}', 'all'); toggleMobileDrawer(false);" style="flex-grow:1; cursor:pointer;">${escapeHtml(d)}</span>
                     <button class="mobile-expander" onclick="toggleMobileSubmenu(this)">▾</button>
                 </div>
                 <div class="mobile-subcat">
                     ${categories.map(c => {
                         const cEnc = encodeURIComponent(c).replace(/'/g, "%27");
-                        return `<div class="mobile-cat-link" onclick="filterBy('${dEnc}', '${cEnc}'); toggleMobileDrawer(false);" style="padding: 0.5rem 0; cursor:pointer; ${currentCat === c ? 'color: var(--primary); font-weight: bold;' : ''}">${c}</div>`;
+                        return `<div class="mobile-cat-link" onclick="filterBy('${dEnc}', '${cEnc}'); toggleMobileDrawer(false);" style="padding: 0.5rem 0; cursor:pointer; ${currentCat === c ? 'color: var(--primary); font-weight: bold;' : ''}">${escapeHtml(c)}</div>`;
                     }).join('')}
                 </div>
             </div>`;
         } else {
-            ribbonHtml += `<button class="cat-btn ${currentDept === d ? 'active' : ''}" onclick="filterBy('${dEnc}', 'all')">${d}</button>`;
-            
+            ribbonHtml += `<button class="cat-btn ${currentDept === d ? 'active' : ''}" onclick="filterBy('${dEnc}', 'all')">${escapeHtml(d)}</button>`;
+
             mobileHtml += `
             <div class="mobile-cat-header ${currentDept === d ? 'text-primary' : ''}" style="cursor:pointer;" onclick="filterBy('${dEnc}', 'all'); toggleMobileDrawer(false);">
-                 ${d}
+                 ${escapeHtml(d)}
             </div>`;
         }
     });
@@ -442,7 +468,7 @@ function renderCategories() {
     if (searchFilter) {
         let optionsHtml = `<option value="all">Todas las categorías</option>`;
         depts.forEach(d => {
-            optionsHtml += `<option value="${encodeURIComponent(d)}">${d}</option>`;
+            optionsHtml += `<option value="${encodeURIComponent(d)}">${escapeHtml(d)}</option>`;
         });
         searchFilter.innerHTML = optionsHtml;
         
@@ -532,33 +558,36 @@ function renderProducts(items) {
         const newBadge = isNew ? `<span class="badge-new">✨ Nueva Colección</span>` : '';
         
         const isOutOfStock = !isNaN(stock) && stock === 0;
-        // Escape el nombre para usarlo en atributos HTML inline
-        const safeName = String(p.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-        const safeRef  = String(p.ref  || '').replace(/'/g, "\\'");
-        
+        // ✅ SEGURIDAD: escapado completo para contexto HTML y atributos
+        const escName = escapeHtml(p.name || '');
+        const escRef  = escapeHtml(p.ref || 'N/A');
+        const escTag  = escapeHtml(p.dept || 'Genérico');
+        const escCat  = p.cat ? ' | ' + escapeHtml(p.cat) : '';
+        const safeId  = jsAttr(p.id);
+
         // Evita que comillas dentro del link de la imagen rompan el HTML
         let rawImg = p.img || 'assets/logo_empresa.png';
-        const safeImg = String(rawImg).replace(/"/g, '%22').trim();
-        
+        const safeImg = escapeHtml(String(rawImg).trim());
+
         // Estilos del botón según disponibilidad
         const btnStyle = isOutOfStock
             ? 'padding: 0.5rem 1rem; opacity:0.4; cursor:not-allowed;'
             : 'padding: 0.5rem 1rem;';
-        
+
         return `
         <div class="product-card${isNew ? ' is-new' : ''}" style="position:relative;">
             ${newBadge}
             ${stockBadge}
-            <img src="${safeImg}" alt="${safeName}" class="product-img" loading="lazy" style="cursor: zoom-in; ${isOutOfStock ? 'opacity:0.5;' : ''}" onclick="openImageZoomById('${p.id}')" onerror="this.src='assets/logo_empresa.png'">
+            <img src="${safeImg}" alt="${escName}" class="product-img" loading="lazy" style="cursor: zoom-in; ${isOutOfStock ? 'opacity:0.5;' : ''}" onclick="openImageZoomById('${safeId}')" onerror="this.src='assets/logo_empresa.png'">
             <div class="product-info">
-                <span class="product-tag">${p.dept || 'Genérico'} ${p.cat ? '| '+p.cat : ''}</span>
-                <h3 class="product-title">${p.name}</h3>
-                <p class="product-desc">Ref: ${p.ref || 'N/A'}</p>
+                <span class="product-tag">${escTag}${escCat}</span>
+                <h3 class="product-title">${escName}</h3>
+                <p class="product-desc">Ref: ${escRef}</p>
                 <div class="product-footer">
                     <span class="product-price">$${formatPrice(p.price)}</span>
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <button onclick="shareProduct('${safeName}','${safeRef}','${formatPrice(p.price)}')" class="btn-share" title="Compartir por WhatsApp">&#x1F4E4;</button>
-                        <button onclick="addToCart('${p.id}')" class="btn btn-primary" style="${btnStyle}" ${isOutOfStock ? 'disabled' : ''}>Añadir</button>
+                        <button onclick="shareProductById('${safeId}')" class="btn-share" title="Compartir por WhatsApp">&#x1F4E4;</button>
+                        <button onclick="addToCart('${safeId}')" class="btn btn-primary" style="${btnStyle}" ${isOutOfStock ? 'disabled' : ''}>Añadir</button>
                     </div>
                 </div>
             </div>
@@ -570,6 +599,15 @@ function renderProducts(items) {
 window.shareProduct = function(name, ref, price) {
     const url = window.location.href.split('?')[0];
     const msg = `🛍️ *${name}*\n📦 Ref: ${ref}\n💰 Precio: $${price}\n\n¡Mira este producto en nuestro catálogo!\n${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+};
+
+// ✅ SEGURIDAD: comparte buscando el producto por id — el texto real no viaja por atributos HTML
+window.shareProductById = function(pid) {
+    const p = products.find(i => String(i.id) === String(pid));
+    if (!p) return;
+    const url = window.location.href.split('?')[0];
+    const msg = `🛍️ *${p.name}*\n📦 Ref: ${p.ref || 'N/A'}\n💰 Precio: $${formatPrice(p.price)}\n\n¡Mira este producto en nuestro catálogo!\n${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
 };
 
@@ -592,13 +630,13 @@ function renderAdminList() {
     els.adminProductGrid.innerHTML = list.map(p => `
         <div class="admin-prod-item">
             <div style="flex-grow:1; display:flex; align-items:center; gap:10px;">
-                <img src="${p.img}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; background:#000;">
+                <img src="${escapeHtml(p.img)}" style="width:40px; height:40px; object-fit:cover; border-radius:4px; background:#000;">
                 <div>
-                   <div style="font-weight:600; font-size:0.95rem;">${p.name} ${(p.isNew === true || String(p.isNew).toLowerCase() === 'true' || p.isNew === 1 || p.isNew === '1') ? '<span style="font-size:0.65rem;background:linear-gradient(100deg,#b8860b,#d4af37,#f5e17a,#d4af37,#b8860b);color:#1a1a2e;padding:2px 7px;border-radius:10px;font-weight:800;margin-left:5px;">✨ NUEVO</span>' : ''}</div>
-                   <div style="font-size:0.8rem; color:var(--gray-400);">Ref: ${p.ref} - $${formatPrice(p.price)}</div>
+                   <div style="font-weight:600; font-size:0.95rem;">${escapeHtml(p.name)} ${(p.isNew === true || String(p.isNew).toLowerCase() === 'true' || p.isNew === 1 || p.isNew === '1') ? '<span style="font-size:0.65rem;background:linear-gradient(100deg,#b8860b,#d4af37,#f5e17a,#d4af37,#b8860b);color:#1a1a2e;padding:2px 7px;border-radius:10px;font-weight:800;margin-left:5px;">✨ NUEVO</span>' : ''}</div>
+                   <div style="font-size:0.8rem; color:var(--gray-400);">Ref: ${escapeHtml(p.ref)} - $${formatPrice(p.price)}</div>
                 </div>
             </div>
-            <button onclick="deleteProduct('${p.id}')" class="icon-btn" style="color:var(--danger); padding:8px;" title="Eliminar">✕</button>
+            <button onclick="deleteProduct('${jsAttr(p.id)}')" class="icon-btn" style="color:var(--danger); padding:8px;" title="Eliminar">✕</button>
         </div>
     `).join('');
 }
@@ -623,9 +661,9 @@ function openVariantModal(pid) {
             <div class="color-chip chip-na" style="background: repeating-linear-gradient(45deg, var(--gray-700), var(--gray-700) 3px, var(--bg-dark) 3px, var(--bg-dark) 6px); border: 1px dashed var(--gray-500);"></div>
             <span>N/A</span>
         </div>` + availableColors.map(c => `
-            <div class="color-chip-label" onclick="selectVmColor('${c.name}', this)">
-                <div class="color-chip" style="background:${c.hex};" title="${c.name}" data-color="${c.name}"></div>
-                <span>${c.name}</span>
+            <div class="color-chip-label" onclick="selectVmColor('${jsAttr(c.name)}', this)">
+                <div class="color-chip" style="background:${escapeHtml(c.hex)};" title="${escapeHtml(c.name)}" data-color="${escapeHtml(c.name)}"></div>
+                <span>${escapeHtml(c.name)}</span>
             </div>
         `).join('');
     } else {
@@ -751,20 +789,20 @@ function updateCartUI() {
         if (i.selectedColor || i.selectedSize) {
             variantTags = '<div class="cart-variant-tags">';
             if (i.selectedColor) {
-                variantTags += `<span class="cart-vtag cart-vtag-color"><span class="cart-vtag-dot" style="background:${i.selectedColorHex || '#888'}"></span>${i.selectedColor}</span>`;
+                variantTags += `<span class="cart-vtag cart-vtag-color"><span class="cart-vtag-dot" style="background:${escapeHtml(i.selectedColorHex || '#888')}"></span>${escapeHtml(i.selectedColor)}</span>`;
             }
             if (i.selectedSize) {
-                variantTags += `<span class="cart-vtag cart-vtag-size">Talla ${i.selectedSize}</span>`;
+                variantTags += `<span class="cart-vtag cart-vtag-size">Talla ${escapeHtml(i.selectedSize)}</span>`;
             }
             variantTags += '</div>';
         }
-        
-        const safeCartKey = (i.cartKey || i.id).replace(/'/g, "\\'");
+
+        const safeCartKey = jsAttr(i.cartKey || i.id);
         return `
         <div class="cart-item">
-            <img src="${i.img || 'assets/logo_empresa.png'}">
+            <img src="${escapeHtml(i.img || 'assets/logo_empresa.png')}">
             <div class="cart-item-info">
-                <h4>${i.name}</h4>
+                <h4>${escapeHtml(i.name)}</h4>
                 ${variantTags}
                 <p>$${formatPrice(i.price)}</p>
             </div>
@@ -1091,7 +1129,26 @@ window.previewAdminImage = function(input) {
 };
 
 function handleLogin() {
-    if (els.adminPassInput.value === ADMIN_PASS) {
+    const pass = els.adminPassInput.value;
+
+    // ✅ SEGURIDAD: primera vez en este dispositivo → crear la clave (mínimo 6 caracteres)
+    if (!ADMIN_PASS) {
+        if (pass.length < 6) {
+            alert("Crea una contraseña de al menos 6 caracteres.");
+            els.adminPassInput.focus();
+            return;
+        }
+        ADMIN_PASS = pass;
+        localStorage.setItem('brilho_admin_pass', ADMIN_PASS);
+        toggleModal(els.loginModal, els.modalOverlayLogin, false);
+        els.adminPassInput.value = '';
+        renderAdminList();
+        if (typeof populateBulkDeleteOptions === 'function') populateBulkDeleteOptions();
+        toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
+        return;
+    }
+
+    if (pass === ADMIN_PASS) {
         toggleModal(els.loginModal, els.modalOverlayLogin, false);
         els.adminPassInput.value = '';
         renderAdminList();
@@ -1248,8 +1305,8 @@ window.populateBulkDeleteOptions = function() {
     if (!deptSelect) return;
     
     const currentVal = deptSelect.value;
-    deptSelect.innerHTML = `<option value="">-- Seleccionar Dept --</option>` + 
-                           depts.map(d => `<option value="${d}">${d}</option>`).join('');
+    deptSelect.innerHTML = `<option value="">-- Seleccionar Dept --</option>` +
+                           depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
                            
     if (depts.includes(currentVal)) deptSelect.value = currentVal;
     window.updateDelCatSelect();
@@ -1266,8 +1323,8 @@ window.updateDelCatSelect = function() {
     }
     
     const categories = [...new Set(products.filter(p => p.dept && String(p.dept).trim() === dept).map(p => p.cat ? String(p.cat).trim() : '').filter(Boolean))];
-    catSelect.innerHTML = `<option value="all">Todas las categorías</option>` + 
-                          categories.map(c => `<option value="${c}">${c}</option>`).join('');
+    catSelect.innerHTML = `<option value="all">Todas las categorías</option>` +
+                          categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 };
 
 window.deleteBulk = async function() {
@@ -1360,28 +1417,28 @@ function generateTicketPDF(client = {}, action = 'download', emailAddress = '') 
     const numTicket = 'TKT-' + Date.now().toString().slice(-6);
 
     const sellerRow = client.seller ? `
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Vendedor:</strong></td><td style="padding: 4px 8px; color: #b8860b; font-weight: 600;">${client.seller}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Vendedor:</strong></td><td style="padding: 4px 8px; color: #b8860b; font-weight: 600;">${escapeHtml(client.seller)}</td></tr>
     ` : '';
 
     const clientRows = client.name ? `
         <div style="background: #fffbf0; border: 1px solid #d4af37; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px;">
             <h3 style="font-size: 0.9rem; color: #d4af37; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px;">Datos del Cliente</h3>
             <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem;">
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Nombre:</strong></td><td style="padding: 4px 8px;">${client.name}</td></tr>
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Cédula/RIF:</strong></td><td style="padding: 4px 8px;">${client.idNum}</td></tr>
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Teléfono:</strong></td><td style="padding: 4px 8px;">${client.phone}</td></tr>
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Agencia Envío:</strong></td><td style="padding: 4px 8px;">${client.transport}</td></tr>
-                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Dirección:</strong></td><td style="padding: 4px 8px;">${client.addr}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Nombre:</strong></td><td style="padding: 4px 8px;">${escapeHtml(client.name)}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Cédula/RIF:</strong></td><td style="padding: 4px 8px;">${escapeHtml(client.idNum)}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Teléfono:</strong></td><td style="padding: 4px 8px;">${escapeHtml(client.phone)}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Agencia Envío:</strong></td><td style="padding: 4px 8px;">${escapeHtml(client.transport)}</td></tr>
+                <tr><td style="width: 140px; color: #555; padding: 4px 8px;"><strong>Dirección:</strong></td><td style="padding: 4px 8px;">${escapeHtml(client.addr)}</td></tr>
                 ${sellerRow}
             </table>
         </div>
     ` : '';
 
     const rows = cartSnapshot.map((i, index) => {
-        let details = i.name;
+        let details = escapeHtml(i.name);
         let variantInfo = '';
-        if (i.selectedColor) variantInfo += `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${i.selectedColorHex||'#888'};margin-right:3px;vertical-align:middle;border:1px solid #ddd;"></span>${i.selectedColor}`;
-        if (i.selectedSize) variantInfo += `${i.selectedColor ? ' · ' : ''}Talla: ${i.selectedSize}`;
+        if (i.selectedColor) variantInfo += `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${escapeHtml(i.selectedColorHex||'#888')};margin-right:3px;vertical-align:middle;border:1px solid #ddd;"></span>${escapeHtml(i.selectedColor)}`;
+        if (i.selectedSize) variantInfo += `${i.selectedColor ? ' · ' : ''}Talla: ${escapeHtml(i.selectedSize)}`;
         if (variantInfo) details += `<div style="font-size:0.75rem; color:#888; margin-top:2px;">${variantInfo}</div>`;
         
         return `
@@ -1575,31 +1632,31 @@ function renderManageLists() {
     if (colorsList) {
         colorsList.innerHTML = availableColors.map(c => `
             <div class="manage-tag">
-                <span class="tag-color-dot" style="background:${c.hex};"></span>
-                ${c.name}
-                <button class="tag-remove" onclick="removeColor('${c.name.replace(/'/g, "\\'")}')">✕</button>
+                <span class="tag-color-dot" style="background:${escapeHtml(c.hex)};"></span>
+                ${escapeHtml(c.name)}
+                <button class="tag-remove" onclick="removeColor('${jsAttr(c.name)}')">✕</button>
             </div>
         `).join('') || '<span style="color:var(--gray-500);font-size:0.85rem;">No hay colores configurados</span>';
     }
-    
+
     // Sizes
     const sizesList = document.getElementById('sizesList');
     if (sizesList) {
         sizesList.innerHTML = availableSizes.map(s => `
             <div class="manage-tag">
-                💍 ${s}
-                <button class="tag-remove" onclick="removeSize('${s}')">✕</button>
+                💍 ${escapeHtml(s)}
+                <button class="tag-remove" onclick="removeSize('${jsAttr(s)}')">✕</button>
             </div>
         `).join('') || '<span style="color:var(--gray-500);font-size:0.85rem;">No hay medidas configuradas</span>';
     }
-    
+
     // Sellers
     const sellersList = document.getElementById('sellersList');
     if (sellersList) {
         sellersList.innerHTML = availableSellers.map(s => `
             <div class="manage-tag">
-                👤 ${s}
-                <button class="tag-remove" onclick="removeSeller('${s.replace(/'/g, "\\'")}')">✕</button>
+                👤 ${escapeHtml(s)}
+                <button class="tag-remove" onclick="removeSeller('${jsAttr(s)}')">✕</button>
             </div>
         `).join('') || '<span style="color:var(--gray-500);font-size:0.85rem;">No hay vendedores configurados</span>';
     }
@@ -1609,7 +1666,7 @@ function populateSellerDropdown() {
     const select = document.getElementById('custSeller');
     if (!select) return;
     select.innerHTML = '<option value="">-- Seleccionar Vendedor --</option>' +
-        availableSellers.map(s => `<option value="${s}">${s}</option>`).join('');
+        availableSellers.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
 }
 
 window.switchAdminTab = function(tabId, btn) {
