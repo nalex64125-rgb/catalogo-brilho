@@ -16,7 +16,7 @@
     <!-- Precarga de la imagen principal en WebP (el PNG original queda como fallback) -->
     <link rel="preload" as="image" type="image/webp" href="assets/hero_bg.webp" fetchpriority="high">
 
-    <link rel="stylesheet" href="styles.css?v=2">
+    <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
     <!-- Navbar -->
@@ -239,13 +239,32 @@
                     <label>Correo Electrónico (Para enviar ticket)</label>
                     <input type="email" id="custEmail" class="input-base" placeholder="Ej. correo@ejemplo.com">
                 </div>
+                <div class="form-group">
+                    <label class="policies-check">
+                        <input type="checkbox" id="acceptPolicies" required>
+                        <span>He leído y acepto las <strong>Políticas y Condiciones</strong></span>
+                    </label>
+                    <details class="policies-box">
+                        <summary>📋 Ver Políticas y Condiciones</summary>
+                        <div class="policies-text">
+                            <p><strong>1. Pedidos y confirmación.</strong> Los pedidos se procesan a través de WhatsApp. Tu pedido queda confirmado cuando el vendedor verifica la disponibilidad de los productos y confirma los datos contigo.</p>
+                            <p><strong>2. Precios y forma de pago.</strong> Los precios están expresados en dólares (USD). Los métodos de pago disponibles te los indicará tu vendedor por WhatsApp al confirmar el pedido. Los productos se despachan luego de validar el pago.</p>
+                            <p><strong>3. Envíos.</strong> El envío se realiza por la agencia de encomio que elijas (Zoom, Domesa, Tealca u otra disponible). El costo y el tiempo de entrega dependen de la agencia y del destino; el costo de envío lo asume el cliente.</p>
+                            <p><strong>4. Fotografías.</strong> Las fotos del catálogo son de referencia: los tonos, acabados y medidas pueden variar ligeramente según el producto.</p>
+                            <p><strong>5. Cambios.</strong> Si un producto presenta un defecto de fábrica, comunícate con tu vendedor por WhatsApp dentro de los 3 días siguientes a recibirlo para coordinar el cambio. Los productos personalizados no tienen cambio.</p>
+                            <p><strong>6. Cancelaciones.</strong> Puedes cancelar tu pedido en cualquier momento antes de confirmar el pago y antes del despacho.</p>
+                            <p><strong>7. Disponibilidad.</strong> Todos los productos están sujetos a disponibilidad de existencias.</p>
+                        </div>
+                    </details>
+                </div>
                 <div class="modal-actions" style="flex-direction: column; gap: 0.8rem;">
                     <div style="display: flex; gap: 0.7rem; flex-wrap: wrap;">
-                        <button type="button" id="cancelCheckout" class="btn btn-outline" style="flex:1; min-width: 80px;">Cancelar</button>
+                        <button type="button" id="cancelCheckout" class="btn btn-outline" style="flex:1; min-width: 80px;">↩ Volver</button>
                         <button type="button" id="downloadTicketBtn" class="btn btn-outline" style="flex:1; font-size:0.85rem; min-width: 100px;">📄 Ticket PDF</button>
                         <button type="button" id="emailTicketBtn" class="btn btn-outline" style="flex:1; font-size:0.85rem; min-width: 100px;">📧 Correo PDF</button>
                     </div>
                     <button type="submit" class="btn btn-primary w-full" style="font-size: 0.9rem; padding: 0.6rem 1rem;">💬 Enviar por WhatsApp</button>
+                    <button type="button" id="cancelOrderBtn" class="btn btn-outline w-full" style="font-size: 0.9rem; padding: 0.6rem 1rem; color: var(--danger); border-color: var(--danger);">❌ Cancelar pedido</button>
                 </div>
             </form>
         </div>

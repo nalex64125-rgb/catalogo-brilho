@@ -233,6 +233,15 @@ function initEvents() {
         toggleModal(els.checkoutModal, els.modalOverlayCheckout, true);
     });
     els.cancelCheckout.addEventListener('click', () => toggleModal(els.checkoutModal, els.modalOverlayCheckout, false));
+    // ✅ Cancelar pedido: el cliente decide no tomar el pedido → vacía carrito, datos y cierra todo
+    document.getElementById('cancelOrderBtn').addEventListener('click', () => {
+        cart = [];
+        localStorage.removeItem('brilho_cart');
+        updateCartUI();
+        els.checkoutForm.reset();
+        toggleModal(els.checkoutModal, els.modalOverlayCheckout, false);
+        toggleCart(false);
+    });
     els.modalOverlayCheckout.addEventListener('click', () => toggleModal(els.checkoutModal, els.modalOverlayCheckout, false));
     els.checkoutForm.addEventListener('submit', handleOrderSubmit);
 

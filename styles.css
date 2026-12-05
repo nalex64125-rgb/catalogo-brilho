@@ -451,6 +451,17 @@ h1, h2, h3, h4 {
 .modal-subtitle { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
 .modal-actions { display: flex; gap: 1rem; margin-top: 1rem; }
 
+/* Políticas y Condiciones (checkout) */
+.policies-check { display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.85rem; color: var(--text-muted); cursor: pointer; line-height: 1.4; }
+.policies-check input { margin-top: 2px; accent-color: #d4af37; cursor: pointer; }
+.policies-check strong { color: var(--gray-200); }
+.policies-box { margin-top: 0.6rem; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(255,255,255,0.03); }
+.policies-box summary { cursor: pointer; padding: 0.55rem 0.8rem; font-size: 0.85rem; color: var(--text-muted); user-select: none; list-style-position: inside; }
+.policies-box[open] summary { border-bottom: 1px solid var(--glass-border); }
+.policies-text { padding: 0.8rem; font-size: 0.8rem; line-height: 1.5; color: var(--text-muted); max-height: 220px; overflow-y: auto; }
+.policies-text p { margin-bottom: 0.6rem; }
+.policies-text p:last-child { margin-bottom: 0; }
+
 /* Admin Modal Specific */
 .admin-modal { max-width: 900px; width: 95%; max-height: 90vh; }
 .admin-content { display: flex; flex-direction: column; max-height: 90vh; overflow: hidden; padding: 0;}
