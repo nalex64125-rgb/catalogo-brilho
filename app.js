@@ -8,6 +8,7 @@ let ADMIN_PASS = localStorage.getItem('brilho_admin_pass') || "";
 
 const BUSINESS_PHONE = "584149262763"; // format without + or dashes for wa.me
 const ADMIN_WHATSAPP = "584149262763"; // Tu WhatsApp de administrador (sin + ni espacios)
+const STORE_EMAIL = "gerenciabodegabrilho@gmail.com"; // ✅ Copia de respaldo de cada pedido por correo
 
 // -------- HELPERS DE SEGURIDAD (XSS) --------
 // Neutraliza < > & " ' para cualquier texto insertado en el HTML
@@ -996,6 +997,18 @@ function handleOrderSubmit(e) {
         window.open(`https://wa.me/${ADMIN_WHATSAPP}?text=${adminEncoded}`, '_blank');
     }, 1500);
 
+    // 2️⃣b ✅ COPIA DE RESPALDO AL CORREO DE LA TIENDA: el cuerpo se arma aquí porque
+    // el carrito se vacía después; se envía siempre (con o sin correo del cliente)
+    let storeMsg = `NUEVO PEDIDO RECIBIDO (${numTicket})\n\n`;
+    storeMsg += `Cliente: ${name}\n`;
+    storeMsg += `Telefono: ${phone}\n`;
+    storeMsg += `Cedula/RIF: ${idNum}\n`;
+    storeMsg += `Direccion: ${addr}\n`;
+    storeMsg += `Agencia: ${transport}\n`;
+    if (seller) storeMsg += `Vendedor: ${seller}\n`;
+    storeMsg += `\nProductos:\n${itemLines}`;
+    storeMsg += `\nTOTAL: $${formatPrice(total)}`;
+
     // 3️⃣ ✅ CORREO AUTOMÁTICO "EN SILENCIO" AL CLIENTE
     if (email) {
         {
@@ -1034,6 +1047,19 @@ function handleOrderSubmit(e) {
                         fileName: `Factura_${numTicket}.pdf`
                     })
                 }).catch(err => console.warn('Error enviando correo:', err));
+                // ✅ COPIA DE RESPALDO AL CORREO DE LA TIENDA (mismo PDF del ticket)
+                fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: JSON.stringify({
+                        action: 'SEND_EMAIL',
+                        email: STORE_EMAIL,
+                        subject: `Nuevo Pedido ${numTicket} - BRILHO JOYAS`,
+                        body: storeMsg,
+                        pdfBase64: base64Pdf,
+                        fileName: `Pedido_${numTicket}.pdf`
+                    })
+                }).catch(err => console.warn('Error enviando copia a la tienda:', err));
             }).finally(() => {
                 // 4️⃣ Generar ticket PDF automáticamente (descarga local opcional - ahora desactivado)
                 // generateTicketPDF(clientData, 'auto');
@@ -1052,12 +1078,29 @@ function handleOrderSubmit(e) {
         }
     }
 
-    // Si no hay correo, limpiamos el carrito directamente
-    cart = [];
-    localStorage.removeItem('brilho_cart');
-    updateCartUI();
-    els.checkoutForm.reset();
-    toggleModal(els.checkoutModal, els.modalOverlayCheckout, false);
+    // Si no hay correo de cliente: se envía igual la copia de respaldo a la tienda.
+    // El PDF se genera AHORA (el carrito sigue vivo) y el estado se limpia después,
+    // con el mismo patrón del flujo con correo.
+    generateTicketPDF({ name, idNum, phone, transport, addr, seller }, 'get_base64').then(base64Pdf => {
+        fetch(WEB_APP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({
+                action: 'SEND_EMAIL',
+                email: STORE_EMAIL,
+                subject: `Nuevo Pedido ${numTicket} - BRILHO JOYAS`,
+                body: storeMsg,
+                pdfBase64: base64Pdf,
+                fileName: `Pedido_${numTicket}.pdf`
+            })
+        }).catch(err => console.warn('Error enviando copia a la tienda:', err));
+    }).finally(() => {
+        cart = [];
+        localStorage.removeItem('brilho_cart');
+        updateCartUI();
+        els.checkoutForm.reset();
+        toggleModal(els.checkoutModal, els.modalOverlayCheckout, false);
+    });
 }
 
 // -------- IMAGE ZOOM INTERACTIVO --------
