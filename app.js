@@ -393,11 +393,13 @@ async function loadProducts() {
             filterBy(encodeURIComponent(currentDept), encodeURIComponent(currentCat)); // Re-apply current filter
             if (els.adminPanel.classList.contains('open')) renderAdminList();
         }
+        return true;
     } catch (e) {
         console.error("Load error:", e);
         if (products.length === 0) {
             els.productGrid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:4rem;">Error conectando a la base de datos. Verifica tu conexión.</div>`;
         }
+        return false;
     }
 }
 
@@ -1426,18 +1428,41 @@ async function handleAddProduct(e) {
             mode: 'no-cors',
             body: JSON.stringify(payload)
         });
-        
-        els.adminStatus.innerText = "✅ Producto agregado correctamente";
-        
-        setTimeout(() => {
-            els.productForm.reset();
-            // Ocultar vista previa al limpiar el formulario
-            const wrap = document.getElementById('imgPreviewWrap');
-            if (wrap) wrap.style.display = 'none';
-            els.adminStatus.innerText = "";
-            els.saveProductBtn.disabled = false;
-            loadProducts();
-        }, 1500);
+
+        // ✅ VERIFICACIÓN REAL: el POST es "dispara y olvida" (el navegador no puede leer
+        // la respuesta del backend), así que comprobamos contra los datos del servidor
+        // si el producto llegó de verdad antes de mostrar "agregado".
+        els.adminStatus.innerText = "⏳ Verificando el guardado en el servidor...";
+        setTimeout(async () => {
+            let guardado = false;
+            let fetchOK = false;
+            try {
+                fetchOK = await loadProducts();
+                guardado = fetchOK && products.some(p =>
+                    String(p.name) === payload.name &&
+                    (!payload.ref || String(p.ref) === String(payload.ref))
+                );
+            } catch (err) {
+                console.warn('No pude verificar el guardado:', err);
+            }
+
+            if (guardado) {
+                els.adminStatus.innerText = "✅ Producto agregado y verificado en el servidor";
+            } else {
+                els.adminStatus.innerText = fetchOK
+                    ? "❌ El servidor NO guardó el producto. Causa más probable: la contraseña de este panel no coincide con el token del backend. Revisa el Apps Script (fase 4) y vuelve a intentarlo."
+                    : "⚠️ No pude verificar el guardado (fallo de red). Recarga la página y comprueba si el producto aparece.";
+            }
+
+            setTimeout(() => {
+                els.productForm.reset();
+                // Ocultar vista previa al limpiar el formulario
+                const wrap = document.getElementById('imgPreviewWrap');
+                if (wrap) wrap.style.display = 'none';
+                els.saveProductBtn.disabled = false;
+                if (guardado) els.adminStatus.innerText = "";
+            }, 4000);
+        }, 3000);
         
     } catch (err) {
         console.error(err);
