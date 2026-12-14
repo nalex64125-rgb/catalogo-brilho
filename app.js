@@ -247,22 +247,71 @@ function initEvents() {
     els.checkoutForm.addEventListener('submit', handleOrderSubmit);
 
     // Admin Login Modal
-    els.adminLoginBtn.addEventListener('click', () => toggleModal(els.loginModal, els.modalOverlayLogin, true));
+    els.adminLoginBtn.addEventListener('click', () => {
+        const rb = document.getElementById('recoverBox');
+        if (rb) rb.style.display = 'none';
+        toggleModal(els.loginModal, els.modalOverlayLogin, true);
+    });
     els.cancelLogin.addEventListener('click', () => toggleModal(els.loginModal, els.modalOverlayLogin, false));
     els.modalOverlayLogin.addEventListener('click', () => toggleModal(els.loginModal, els.modalOverlayLogin, false));
     els.confirmLogin.addEventListener('click', handleLogin);
     els.adminPassInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') handleLogin(); });
 
     const recoverPassBtn = document.getElementById('recoverPassBtn');
+    const recoverResetBtn = document.getElementById('recoverResetBtn');
     if (recoverPassBtn) {
         recoverPassBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            const email = prompt("Por favor, ingresa tu correo electrónico para recibir la contraseña:");
-            if (email && email.trim() !== "") {
-                const body = `Hola,\n\nTu contraseña de administrador para el Catálogo Premium es: ${ADMIN_PASS}\n\nGuarda este correo en un lugar seguro.`;
-                window.location.href = `mailto:${email.trim()}?subject=${encodeURIComponent('Recuperación de Contraseña - Admin')}&body=${encodeURIComponent(body)}`;
-                toggleModal(els.loginModal, els.modalOverlayLogin, false);
-            }
+            const recoverBox = document.getElementById('recoverBox');
+            const recoverMsg = document.getElementById('recoverMsg');
+            if (!recoverBox) return;
+            recoverBox.style.display = 'block';
+            recoverMsg.textContent = '📧 Enviando la clave a tu correo de la tienda…';
+            if (recoverResetBtn) recoverResetBtn.style.display = 'none';
+            // Envío REAL al backend (no-cors: la respuesta directa no es legible,
+            // así que la confirmación se hace leyendo el Log del backend)
+            fetch(WEB_APP_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                body: JSON.stringify({ action: 'RECOVER_PASS' })
+            }).catch(() => {});
+            setTimeout(async () => {
+                try {
+                    const sep = WEB_APP_URL.indexOf('?') === -1 ? '?' : '&';
+                    const r = await fetch(WEB_APP_URL + sep + 'action=get_log&t=' + Date.now(), { cache: 'no-store' });
+                    const log = await r.json();
+                    const last = Array.isArray(log) ? log[0] : null;
+                    if (last && last.accion === 'RECOVER_PASS' && last.resultado === 'OK') {
+                        recoverMsg.textContent = '✅ Te enviamos la clave a gerenciabodegabrilho@gmail.com (revisa también SPAM). Pégala abajo para entrar.';
+                        if (recoverResetBtn) recoverResetBtn.style.display = '';
+                    } else if (last && last.accion === 'RECOVER_PASS' && last.resultado === 'ERROR') {
+                        recoverMsg.textContent = '❌ El backend no pudo enviarla: ' + (last.detalle || 'error desconocido') + ' — actualiza el código del Apps Script con la última versión.';
+                    } else {
+                        recoverMsg.textContent = '⚠️ No pude confirmar el envío. Espera 1 minuto y revisa tu correo (y SPAM).';
+                        if (recoverResetBtn) recoverResetBtn.style.display = '';
+                    }
+                } catch (err) {
+                    recoverMsg.textContent = '⚠️ No pude confirmar el envío (fallo de red). Revisa tu correo en 1 minuto.';
+                    if (recoverResetBtn) recoverResetBtn.style.display = '';
+                }
+            }, 3500);
+        });
+    }
+    if (recoverResetBtn) {
+        recoverResetBtn.addEventListener('click', () => {
+            const keyInput = document.getElementById('recoverKeyInput');
+            const recoverBox = document.getElementById('recoverBox');
+            const val = keyInput ? keyInput.value.trim() : '';
+            if (val.length < 6) { alert('La clave debe tener al menos 6 caracteres.'); return; }
+            ADMIN_PASS = val;
+            localStorage.setItem('brilho_admin_pass', ADMIN_PASS);
+            if (keyInput) keyInput.value = '';
+            if (recoverBox) recoverBox.style.display = 'none';
+            toggleModal(els.loginModal, els.modalOverlayLogin, false);
+            els.adminPassInput.value = '';
+            toggleModal(els.adminPanel, els.modalOverlayAdmin, true);
+            renderAdminList();
+            if (typeof populateBulkDeleteOptions === 'function') populateBulkDeleteOptions();
         });
     }
 
@@ -332,11 +381,12 @@ function toggleModal(modalEl, overlayEl, show) {
         modalEl.classList.add('open');
         overlayEl.classList.add('active');
         if (modalEl === els.loginModal) {
-            // ✅ SEGURIDAD: sin clave configurada, el modal crea la clave (primera vez en este dispositivo)
+            // La recuperación SIEMPRE está disponible: es la vía para sincronizar
+            // la clave del dispositivo con la del backend (SECRET_TOKEN)
             const recover = document.getElementById('recoverPassBtn');
-            if (recover) recover.style.display = ADMIN_PASS ? '' : 'none';
+            if (recover) recover.style.display = '';
             const sub = document.querySelector('#loginModal .modal-subtitle');
-            if (sub) sub.textContent = ADMIN_PASS ? 'Ingresa tu contraseña' : 'Primera vez en este dispositivo: crea tu contraseña de administrador';
+            if (sub) sub.textContent = 'Ingresa la clave del panel (si no la tienes: "¿Olvidaste tu contraseña?")';
             els.adminPassInput.focus();
         }
     } else {

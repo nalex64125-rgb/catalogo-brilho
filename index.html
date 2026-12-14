@@ -278,6 +278,11 @@
             <p class="modal-subtitle mb-4">Ingresa tu contraseña</p>
             <input type="password" id="adminPassInput" class="input-base text-center" placeholder="••••">
             <a href="#" id="recoverPassBtn" style="font-size: 0.85rem; color: var(--primary); display: block; margin-bottom: 1.2rem; text-decoration: none;">¿Olvidaste tu contraseña?</a>
+            <div id="recoverBox" style="display: none; margin-bottom: 1rem;">
+                <p id="recoverMsg" style="font-size: 0.8rem; color: #666; margin: 0.4rem 0 0.6rem 0; text-align: left;"></p>
+                <input type="text" id="recoverKeyInput" class="input-base text-center" placeholder="Pega aquí la clave recibida" style="margin-bottom: 0.5rem;">
+                <button id="recoverResetBtn" class="btn btn-primary w-full" style="display: none;">Restablecer en este dispositivo</button>
+            </div>
             <div class="modal-actions">
                 <button id="cancelLogin" class="btn btn-outline w-full">Cancelar</button>
                 <button id="confirmLogin" class="btn btn-primary w-full">Entrar</button>
