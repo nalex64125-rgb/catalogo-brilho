@@ -1521,6 +1521,20 @@ async function handleAddProduct(e) {
     }
 }
 
+// ✅ VERIFICACIÓN REAL de eliminaciones: devuelve el Set de ids que AÚN existen
+// en los datos frescos del servidor (null si no se pudo consultar por red)
+window.verificarEliminadosEnServidor = async function(ids) {
+    const objetivo = new Set(ids.map(String));
+    try {
+        const sep = WEB_APP_URL.indexOf('?') === -1 ? '?' : '&';
+        const r = await fetch(WEB_APP_URL + sep + 't=' + Date.now(), { cache: 'no-store' });
+        const data = await r.json();
+        return new Set((Array.isArray(data) ? data : []).map(p => String(p.id)).filter(idStr => objetivo.has(idStr)));
+    } catch (e) {
+        return null;
+    }
+}
+
 window.deleteProduct = async function(id) {
     if (!confirm('¿Estás seguro de eliminar este producto?')) return;
     try {
@@ -1536,9 +1550,18 @@ window.deleteProduct = async function(id) {
         renderCategories();
         // ✅ CORREGIDO: usar las variables correctas de estado
         filterBy(encodeURIComponent(currentDept), encodeURIComponent(currentCat));
-        
-        // Refresh silently para confirmar el estado real del servidor
-        setTimeout(loadProducts, 2000);
+
+        // ✅ VERIFICACIÓN REAL: comprobamos los datos frescos del servidor antes de
+        // dar la eliminación por buena. Si el servidor NO lo eliminó (p. ej. clave
+        // distinta), lo avisamos con la causa y re-sincronizamos (el producto reaparece).
+        setTimeout(async () => {
+            const quedan = await verificarEliminadosEnServidor([id]);
+            if (quedan === null) return; // sin conexión para verificar: el poll normal lo resolverá
+            if (quedan.has(String(id))) {
+                alert('❌ El servidor NO eliminó el producto. Causa más probable: la clave de este panel no coincide con la del backend (usa "¿Olvidaste tu contraseña?" para sincronizarla).');
+                await loadProducts();
+            }
+        }, 3500);
     } catch (e) {
         alert("Error al intentar eliminar. Revisa tu conexión.");
     }
@@ -1600,7 +1623,7 @@ window.deleteBulk = async function() {
     if (!confirm(msg)) return;
     if (!confirm("⚠️ ¡ADVERTENCIA FINAL! Esta acción no se puede deshacer y borrará permanentemente todos estos productos del catálogo. ¿Estás absolutamente seguro?")) return;
     
-    statusEl.innerText = `⏳ Eliminando ${toDelete.length} productos...`;
+    statusEl.textContent = `⏳ Eliminando ${toDelete.length} productos...`;
     statusEl.style.color = 'var(--text-main)';
     
     // Deshabilitar botón temporalmente para evitar doble clic
@@ -1611,7 +1634,7 @@ window.deleteBulk = async function() {
         let successCount = 0;
         // Se borran secuencialmente para no saturar el Google Apps Script
         for (const p of toDelete) {
-            statusEl.innerText = `⏳ Borrando ${successCount + 1}/${toDelete.length} (${p.name})...`;
+            statusEl.textContent = `⏳ Borrando ${successCount + 1}/${toDelete.length} (${p.name})...`;
             await fetch(WEB_APP_URL, {
                 method: 'POST',
                 mode: 'no-cors',
@@ -1623,19 +1646,35 @@ window.deleteBulk = async function() {
             products = products.filter(prod => String(prod.id) !== String(p.id));
         }
         
-        statusEl.innerText = `✅ Se eliminaron ${successCount} productos.`;
-        statusEl.style.color = '#25d366';
-        
+        // ✅ VERIFICACIÓN REAL: la cuenta no es "cuántos enviamos" sino cuántos
+        // desaparecieron de verdad de los datos del servidor
+        statusEl.textContent = '⏳ Verificando en el servidor…';
+        await new Promise(res => setTimeout(res, 4000));
+        const quedan = await verificarEliminadosEnServidor(toDelete.map(p => p.id));
+        if (quedan === null) {
+            statusEl.textContent = `✅ Se enviaron ${successCount} eliminaciones (no pude verificar en el servidor).`;
+            statusEl.style.color = '#25d366';
+        } else {
+            const borradosReales = toDelete.length - quedan.size;
+            if (quedan.size === 0) {
+                statusEl.textContent = `✅ Se eliminaron ${borradosReales} productos (verificado en el servidor).`;
+                statusEl.style.color = '#25d366';
+            } else {
+                statusEl.textContent = `⚠️ ${borradosReales} eliminados, ${quedan.size} NO se pudieron eliminar (causa más probable: la clave del panel no coincide con el backend — usa "¿Olvidaste tu contraseña?").`;
+                statusEl.style.color = 'var(--danger)';
+                await loadProducts(); // re-sincroniza: los no eliminados reaparecen
+            }
+        }
+
         renderAdminList();
         renderCategories();
         filterBy(encodeURIComponent(currentDept), encodeURIComponent(currentCat));
-        
-        setTimeout(() => { statusEl.innerText = ''; }, 4000);
-        setTimeout(loadProducts, 2000); // Sincronización en segundo plano
+
+        setTimeout(() => { statusEl.textContent = ''; }, 6000);
         
     } catch (e) {
         console.error(e);
-        statusEl.innerText = "❌ Error. Algunos productos no se eliminaron. Revisa tu conexión.";
+        statusEl.textContent = "❌ Error. Algunos productos no se eliminaron. Revisa tu conexión.";
         statusEl.style.color = 'var(--danger)';
     } finally {
         if(btn) btn.disabled = false;
